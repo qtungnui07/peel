@@ -1,0 +1,12 @@
+# binaries
+*.exe
+peel
+peel-linux
+peel-linux-arm64
+
+# kết quả phân tích (artifact là mã độc đã bóc — KHÔNG commit)
+peel-results/
+
+# editor
+*.swp
+.DS_Store
