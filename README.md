@@ -2,12 +2,12 @@
 
 **Tự động bóc lớp obfuscation & phân tích mã độc tĩnh** — không AI, không thực thi sample, không gọi mạng ngoài.
 
-Đưa cho nó file "mã hóa" kiểu `Bờ Rích 5.5.9.sh` (gzexe → script → marker → gzip → ELF obfuscate), nó tự bóc từng lớp, decode chuỗi obfuscation, rồi chấm điểm nguy hiểm bằng rule engine tĩnh:
+Đưa cho nó file "mã hóa" kiểu `real-sample.sh` (gzexe → script → marker → gzip → ELF obfuscate), nó tự bóc từng lớp, decode chuỗi obfuscation, rồi chấm điểm nguy hiểm bằng rule engine tĩnh:
 
 ```
-$ peel check "Bờ Rích 5.5.9.sh"
-━━━ Bờ Rích 5.5.9.sh (6584.5 KB, 4f49d872…) ━━━
-  ↑ Bờ Rích 5.5.9.sh: gzexe stub → gzip @byte 955
+$ peel check "real-sample.sh"
+━━━ real-sample.sh (6584.5 KB, 4f49d872…) ━━━
+  ↑ real-sample.sh: gzexe stub → gzip @byte 955
     → giải gzip @955 được 6765409 byte
   ↑ (gzip @955): marker __ARCHIVE_BELOW__ → 6755170 byte phía sau
   ↑ (marker): gzip → giải nén được 20092392 byte
@@ -187,7 +187,7 @@ Cố ý để `curl|sh`, `whoami`... chỉ đạt medium/low để **giảm fals
 
 ## 8. Đã kiểm chứng
 
-**Sample thật** (`Bờ Rích 5.5.9.sh` — Magisk module giả, đã phân tích tay trước đó):
+**Sample thật** (`real-sample.sh` — Magisk module giả, đã phân tích tay trước đó):
 
 | Mục | Kết quả |
 |---|---|
@@ -214,7 +214,7 @@ Cố ý để `curl|sh`, `whoami`... chỉ đạt medium/low để **giảm fals
 
 | Sample | Kỹ thuật | Verdict peel |
 |---|---|---|
-| brick-fake.sh (4.7MB) | tái tạo "Bờ Rích": gzexe → script (octal webhook) → `__ARCHIVE_BELOW__` → gzip → ELF 8.5MB nhúng | bóc đủ 3 tầng + 1 ELF; ⚠️ SUSPICIOUS (13) — đúng vì ELF nhúng là binary vô hại, chỉ có webhook+su đáng ngờ |
+| brick-fake.sh (4.7MB) | tái tạo real-sample: gzexe → script (octal webhook) → `__ARCHIVE_BELOW__` → gzip → ELF 8.5MB nhúng | bóc đủ 3 tầng + 1 ELF; ⚠️ SUSPICIOUS (13) — đúng vì ELF nhúng là binary vô hại, chỉ có webhook+su đáng ngờ |
 | double-encoded.sh | payload gzip → base64, 1 dòng nhìn vô hại | decode trọn: 🚨 MALICIOUS (33) — reverse shell×2, `/etc/shadow`, SSH key, upload |
 | ransom.ps1 | PowerShell ransomware: shadow copy + Run key + `-enc -hidden` | 🚨 MALICIOUS (22) — D20×3 critical |
 | backdoor-installer.sh | trộm SSH key + persistence 3 lớp | 🚨 MALICIOUS (36) — 7 findings |
