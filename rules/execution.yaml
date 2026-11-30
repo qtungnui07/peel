@@ -1,0 +1,71 @@
+# Nhóm EXECUTION: tải & thực thi
+rules:
+  - id: X01
+    name: "curl/wget | sh (tải chạy ngay)"
+    category: execution
+    severity: medium
+    pattern: '(curl|wget)\s+[^|;&\n]*\|\s*(sudo\s+)?(ba|z|da|k)?sh\b'
+    desc: "Chuỗi tải-và-chạy — cũng gặp trong installer hợp lệ."
+
+  - id: X02
+    name: "PowerShell đánh obfuscation (IEX/-enc/hidden)"
+    category: execution
+    severity: high
+    pattern: '(?i)invoke-expression|iex\s*\(\s*(new-object|invoke-webrequest|iwr\b)|powershell[^\n]*-enc(odedcommand)?\s|powershell[^\n]*-w\s+hidden|powershell[^\n]*-nop\b'
+    desc: "Kỹ thuật thực thi che giấu của Windows."
+
+  - id: X03
+    name: "LOLBins tải & chạy (certutil/bitsadmin/mshta)"
+    category: execution
+    severity: high
+    pattern: 'certutil\s+(-urlcache|-decode)|bitsadmin\s+/transfer|mshta\s+http|regsvr32[^\n]*http|rundll32[^\n]*javascript'
+    desc: "Dùng binary hệ thống để tải/thực thi lén."
+
+  - id: X04
+    name: "Giải mã rồi thực thi (base64|openssl → sh)"
+    category: execution
+    severity: high
+    pattern: 'base64\s+(-d|--decode)[^|;\n]*\|\s*(sudo\s+)?(ba|z|da|k)?sh\b|openssl\s+enc\s+[^|;\n]*\|\s*sh\b'
+    desc: "Payload mã hóa chạy trực tiếp."
+
+  - id: X05
+    name: "Python eval/exec bọc decode"
+    category: execution
+    severity: high
+    pattern: 'eval\s*\(\s*(__import__|compile|base64)|exec\s*\(\s*(base64|compile\(|__import__)'
+    desc: "Chạy code sinh động."
+
+  - id: X06
+    name: "Reverse shell (nc -e / bash /dev/tcp / socat)"
+    category: execution
+    severity: critical
+    pattern: 'nc\s+-e\s|bash\s+-i\s+>&|socat\s+[^|;&\n]*EXEC:'
+    desc: "Mở shell về máy attacker — cờ đỏ số 1 của triage."
+
+  - id: X07
+    name: "chmod +x rồi chạy ngay"
+    category: execution
+    severity: medium
+    pattern: 'chmod\s+\+x\s+[^;&\n]*&&\s*\./'
+    desc: "Chuỗi cấp quyền-thực thi."
+
+  - id: X08
+    name: "python -c import socket/subprocess"
+    category: execution
+    severity: medium
+    pattern: "python[23]?\\s+-c\\s+['\"]?import\\s+(socket|os\\.system|subprocess)"
+    desc: "One-liner hệ thống."
+
+  - id: X10
+    name: "node -e spawn process"
+    category: execution
+    severity: medium
+    pattern: "node\\s+-e\\s+['\"]?require\\(['\"]child_process"
+    desc: "Node spawn lệnh hệ thống."
+
+  - id: X12
+    name: "su -c / sudo chạy"
+    category: execution
+    severity: medium
+    pattern: 'su\s+-c\b'
+    desc: "Chạy lệnh với quyền root — sample thực tế dùng để tự su."

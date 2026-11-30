@@ -1,0 +1,71 @@
+# Nhóm EXFILTRATION: đánh cắp & đẩy dữ liệu ra ngoài
+rules:
+  - id: E01
+    name: "Discord webhook"
+    category: exfiltration
+    severity: high
+    pattern: 'discord(app)?\.com/api/webhooks/'
+    desc: "Kênh trộm dữ liệu phổ biến."
+
+  - id: E02
+    name: "Webhook WeCom (WeChat Work)"
+    category: exfiltration
+    severity: high
+    pattern: 'qyapi\.weixin\.qq\.com'
+    desc: "Kênh exfil sang Trung Quốc — thấy ở sample thực tế."
+
+  - id: E03
+    name: "Telegram bot API"
+    category: exfiltration
+    severity: high
+    pattern: 'api\.telegram\.org/bot'
+    desc: "Kênh C2/exfil qua Telegram."
+
+  - id: E04
+    name: "curl upload file (multipart/-T)"
+    category: exfiltration
+    severity: high
+    pattern: 'curl\s+[^|;&\n]*(-F\s+|--form|--upload-file|-T\s+)[^|;&\n]*@'
+    desc: "Upload file cục bộ lên server ngoài."
+
+  - id: E05
+    name: "wget --post-file"
+    category: exfiltration
+    severity: high
+    pattern: 'wget\s+[^|;&\n]*--post-file'
+    desc: "Đẩy file qua POST."
+
+  - id: E06
+    name: "Dịch vụ upload ẩn danh"
+    category: exfiltration
+    severity: high
+    pattern: 'transfer\.sh|file\.io|anonfiles\.com|0x0\.st|termbin|pastebin\.com/api'
+    desc: "Nơi nhận dữ liệu trộm."
+
+  - id: E07
+    name: "Nén dữ liệu rồi đẩy qua mạng"
+    category: exfiltration
+    severity: high
+    pattern: '(tar|zip|7z)\s+[^|;&\n]*\|\s*(curl|wget|nc\s)'
+    desc: "Đóng gói thư mục rồi gửi đi."
+
+  - id: E08
+    name: "Đẩy biến môi trường ra ngoài"
+    category: exfiltration
+    severity: high
+    pattern: '(env|printenv)\s*\|\s*(curl|wget|nc\b)'
+    desc: "Trộm secret/credential trong env."
+
+  - id: E09
+    name: "Gửi file vào webhook nhóm"
+    category: exfiltration
+    severity: high
+    pattern: 'webhook/send\?key=|upload_media'
+    desc: "Upload media qua webhook bot — thấy ở sample thực tế."
+
+  - id: E10
+    name: "Telegram bot token"
+    category: exfiltration
+    severity: high
+    pattern: '[0-9]{8,10}:AA[a-zA-Z0-9_-]{33}'
+    desc: "Token bot Telegram — kênh C2/exfil ẩn danh."

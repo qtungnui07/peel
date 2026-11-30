@@ -2,8 +2,8 @@
 // Pipeline IN-MEMORY: mọi xử lý chạy trên RAM (tránh bị Windows Defender
 // block khi đọc lại file vừa ghi ra đĩa); artifact vẫn được ghi ra thư mục
 // kết quả để xem tay.
-// Hỗ trợ: gzexe, gzip, bzip2, zip, tar, __ARCHIVE_BELOW__, base64 blob,
-// chuỗi octal/hex, PowerShell -enc, ELF/PE/archive nhúng phía sau file.
+// Hỗ trợ: gzexe, gzip, bzip2, zip, tar, 7z, xz, rar, __ARCHIVE_BELOW__,
+// base64 blob, chuỗi octal/hex, PowerShell -enc, ELF/PE/archive nhúng phía sau file.
 package main
 
 import (
@@ -21,6 +21,9 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/mholt/archiver/v3"
+	sevenzip "github.com/bodgit/sevenzip"
 )
 
 type Peeler struct {
@@ -146,20 +149,127 @@ func (p *Peeler) tryHeadFormats(label string, data []byte, depth int) bool {
 		}
 	}
 
-	// 7z / xz / rar: stdlib không có decoder → ghi chú, dừng bóc
+	// 7z: decode bằng bodgit/sevenzip (pure Go)
 	if bytes.HasPrefix(data, []byte{0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C}) {
-		p.Res.AddNote(label + ": container 7z — không giải được bằng stdlib, xem tay")
+		if p.explode7z(label, data, depth+1) {
+			return true
+		}
+		p.Res.AddNote(label + ": 7z — không giải được, xem tay")
 		return true
 	}
+
+	// xz: decode bằng mholt/archiver (pure Go via ulikunitz/xz)
 	if bytes.HasPrefix(data, []byte{0xFD, '7', 'z', 'X', 'Z', 0x00}) {
-		p.Res.AddNote(label + ": xz — không giải được bằng stdlib, xem tay")
+		if out := p.decompressXZ(label, data); len(out) > 16 {
+			p.log("↑ %s: xz → %d byte", label, len(out))
+			p.saveArtifact("xz", label, out, depth+1)
+			p.Process(label+" (xz)", out, depth+1)
+			return true
+		}
+		p.Res.AddNote(label + ": xz — giải nén thất bại, xem tay")
 		return true
 	}
+
+	// rar: decode bằng mholt/archiver (naldor/go-rar)
 	if bytes.HasPrefix(data, []byte("Rar!\x1a\x07")) {
-		p.Res.AddNote(label + ": RAR — không giải được bằng stdlib, xem tay")
+		if p.explodeRar(label, data, depth+1) {
+			return true
+		}
+		p.Res.AddNote(label + ": RAR — không giải được, xem tay")
 		return true
 	}
 	return false
+}
+
+// explode7z: giải nén 7z thuần Go bằng bodgit/sevenzip.
+func (p *Peeler) explode7z(label string, data []byte, depth int) bool {
+	r, err := sevenzip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return false
+	}
+	p.log("↑ %s: 7z với %d entry", label, len(r.File))
+	any := false
+	for _, f := range r.File {
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		if f.UncompressedSize > uint64(p.MaxSize) {
+			p.Res.AddNote(fmt.Sprintf("7z entry %s quá lớn (%dMB) — bỏ qua", f.Name, f.UncompressedSize>>20))
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			continue
+		}
+		content := readAllLimit(rc, p.MaxSize)
+		rc.Close()
+		if len(content) == 0 {
+			continue
+		}
+		p.saveArtifact("7z-entry", label+" → "+f.Name, content, depth)
+		p.Process(label+" → "+f.Name, content, depth)
+		any = true
+		if p.Budget <= 0 {
+			break
+		}
+	}
+	return any
+}
+
+// decompressXZ: giải nén XZ bằng mholt/archiver (ulikunitz/xz bên dưới).
+func (p *Peeler) decompressXZ(label string, data []byte) []byte {
+	xz := archiver.NewXz()
+	src := bytes.NewReader(data)
+	var dst bytes.Buffer
+	if err := xz.Decompress(src, &dst); err != nil {
+		return nil
+	}
+	out := dst.Bytes()
+	if int64(len(out)) > p.MaxSize {
+		out = out[:p.MaxSize]
+	}
+	return out
+}
+
+// explodeRar: giải nén RAR bằng mholt/archiver (naldor/go-rar).
+func (p *Peeler) explodeRar(label string, data []byte, depth int) bool {
+	// archiver RAR cần file trên đĩa (thư viện đọc từ path).
+	// Ghi tạm vào layers/ rồi đọc lại.
+	tmp := filepath.Join(p.Out, "layers", fmt.Sprintf("tmp-rar-%d.rar", p.Counter))
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return false
+	}
+	defer os.Remove(tmp)
+
+	rar := archiver.NewRar()
+	any := false
+	err := rar.Walk(tmp, func(f archiver.File) error {
+		if f.IsDir() {
+			return nil
+		}
+		if f.FileInfo.Size() > p.MaxSize {
+			p.Res.AddNote(fmt.Sprintf("rar entry %s quá lớn — bỏ qua", f.Name()))
+			return nil
+		}
+		content := readAllLimit(f, p.MaxSize)
+		if len(content) == 0 {
+			return nil
+		}
+		p.saveArtifact("rar-entry", label+" → "+f.Name(), content, depth)
+		p.Process(label+" → "+f.Name(), content, depth)
+		any = true
+		if p.Budget <= 0 {
+			return fmt.Errorf("hết ngân sách")
+		}
+		return nil
+	})
+	if err != nil && !strings.Contains(err.Error(), "ngân sách") {
+		return false
+	}
+	if any {
+		p.log("↑ %s: rar đã giải các entry", label)
+	}
+	return any
 }
 
 // ─── text ───
@@ -335,14 +445,40 @@ func (p *Peeler) scanEmbedded(label string, data []byte, depth int) {
 				p.log("↑ ELF nhúng @0x%x (%d byte)", off, len(sub))
 				p.saveArtifact("carved-elf", fmt.Sprintf("%s @0x%x", label, off), sub, depth+1)
 				p.Process(fmt.Sprintf("%s (ELF @0x%x)", label, off), sub, depth+1)
-			default: // 7z/xz/rar: note + cắt có hạn để xem tay
+			default: // 7z/xz/rar: thử decode với archiver, fallback sang carve
 				perMagic[md.kind]++
 				totalHits++
-				end := off + int(min64(int64(len(data)-off), 16<<20))
-				sub := data[off:end]
-				p.saveArtifact("carved-"+md.kind, fmt.Sprintf("%s @0x%x", label, off), sub, depth+1)
-				p.Res.AddNote(fmt.Sprintf("%s: %s nhúng @0x%x — stdlib không decode được",
-					label, md.kind, off))
+				sub := data[off:]
+				switch md.kind {
+				case "7z":
+					p.log("↑ 7z nhúng @0x%x — thử giải nén", off)
+					if !p.explode7z(fmt.Sprintf("%s (7z @0x%x)", label, off), sub, depth+1) {
+						end := off + int(min64(int64(len(data)-off), 16<<20))
+						p.saveArtifact("carved-7z", fmt.Sprintf("%s @0x%x", label, off), data[off:end], depth+1)
+						p.Res.AddNote(fmt.Sprintf("%s: 7z nhúng @0x%x — giải nén thất bại", label, off))
+					}
+				case "xz":
+					p.log("↑ xz nhúng @0x%x — thử giải nén", off)
+					if out := p.decompressXZ(label, sub); len(out) > 16 {
+						p.saveArtifact("xz", fmt.Sprintf("%s @0x%x", label, off), out, depth+1)
+						p.Process(fmt.Sprintf("%s (xz @0x%x)", label, off), out, depth+1)
+					} else {
+						end := off + int(min64(int64(len(data)-off), 16<<20))
+						p.saveArtifact("carved-xz", fmt.Sprintf("%s @0x%x", label, off), data[off:end], depth+1)
+						p.Res.AddNote(fmt.Sprintf("%s: xz nhúng @0x%x — giải nén thất bại", label, off))
+					}
+				case "rar":
+					p.log("↑ rar nhúng @0x%x — thử giải nén", off)
+					if !p.explodeRar(fmt.Sprintf("%s (rar @0x%x)", label, off), sub, depth+1) {
+						end := off + int(min64(int64(len(data)-off), 16<<20))
+						p.saveArtifact("carved-rar", fmt.Sprintf("%s @0x%x", label, off), data[off:end], depth+1)
+						p.Res.AddNote(fmt.Sprintf("%s: rar nhúng @0x%x — giải nén thất bại", label, off))
+					}
+				default:
+					end := off + int(min64(int64(len(data)-off), 16<<20))
+					p.saveArtifact("carved-"+md.kind, fmt.Sprintf("%s @0x%x", label, off), data[off:end], depth+1)
+					p.Res.AddNote(fmt.Sprintf("%s: %s nhúng @0x%x — không decode được", label, md.kind, off))
+				}
 			}
 			if p.Budget <= 0 || totalHits >= 12 {
 				return
