@@ -23,6 +23,56 @@ Kết quả trên là **sample malware thật** đã được phân tích tay tr
 
 ---
 
+## Sơ đồ tư duy
+
+```mermaid
+mindmap
+  root((peel<br/>dò mã độc tĩnh))
+    Bóc lớp
+      gzexe stub
+      gzip · bzip2
+      zip · tar
+      marker ARCHIVE_BELOW
+      base64 blob
+      chuỗi octal · hex
+      PowerShell -enc
+      ELF/PE nhúng cuối file
+      7z · xz · rar (ghi chú)
+    Phân tích
+      82 rules · 10 nhóm
+        destructive (rm -rf, dd...)
+        ransomware (vssadmin...)
+        webshell (eval $_POST)
+        persistence (cron, Magisk...)
+        exfiltration (webhook Discord/WeChat/Telegram)
+        Android banking/OTP (accessibility, overlay)
+        execution (reverse shell, LOLBins)
+        credential (shadow, SSH key, cookie)
+        recon · evasion (fingerprint, anti-debug)
+        miner (xmrig, stratum)
+      strings ASCII + UTF-16
+      entropy khối > 7.5/8
+      metadata ELF/PE
+    Chấm điểm
+      critical 10 · high 5
+      medium 2 · low 1
+      MALICIOUS (≥15 hoặc có critical)
+      SUSPICIOUS (≥8)
+      REVIEW (≥3)
+      CLEAN
+    Kết quả
+      report.md (người đọc)
+      report.json (máy xử lý)
+      layers/ (artifact từng lớp)
+      endpoints + chuỗi đã decode
+    An toàn
+      tĩnh 100% — không thực thi
+      không gọi mạng ngoài
+      không AI — luật giải thích được
+      caps depth · size · budget · hits
+      dedupe theo SHA256
+```
+
 ## Mục lục
 
 1. [Triết lý thiết kế](#1-triết-lý-thiết-kế)
