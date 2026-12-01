@@ -1,0 +1,225 @@
+# Nhóm RECON, EVASION, MINER, BINARY, WEBSHELL, ANDROID, INFO
+rules:
+  # ─── RECON ───
+  - id: R01
+    name: "Thu thập thông tin hệ thống"
+    category: recon
+    severity: medium
+    pattern: 'whoami\b|uname\s+-a|systeminfo|getprop\s+ro\.|dumpsys\s+window|ip\s+addr\b|ifconfig\b|netstat\s+-an|wmic\s+\w+\s+get'
+    desc: "Xác định thiết bị/phiên bản để chọn attack tiếp theo."
+
+  - id: R02
+    name: "Dò cấu hình phần cứng"
+    category: recon
+    severity: medium
+    pattern: 'cat\s+/proc/(cpuinfo|meminfo)|lscpu\b|nproc\b'
+    desc: "Xem CPU/RAM (chọn miner/phần mềm phù hợp)."
+
+  # ─── EVASION ───
+  - id: V01
+    name: "Giải mã nội tuyến (base64/openssl)"
+    category: evasion
+    severity: medium
+    pattern: 'base64\s+(-d|--decode)|openssl\s+enc\s+(-d|-aes)'
+    desc: "Payload giấu trong mã hóa."
+
+  - id: V02
+    name: "Chuỗi octal obfuscation"
+    category: evasion
+    severity: medium
+    pattern: '\\0[0-7]{3}(\s*\\0[0-7]{3}){2,}'
+    desc: "Giấu chuỗi bằng escape bát phân - kỹ thuật của sample thực tế."
+
+  - id: V05
+    name: "Chuỗi hex escape obfuscation"
+    category: evasion
+    severity: medium
+    pattern: '\\x[0-9a-fA-F]{2}(\\x[0-9a-fA-F]{2}){2,}'
+    desc: "Giấu chuỗi bằng escape hex."
+
+  - id: V03
+    name: "Chống debug/analysis"
+    category: evasion
+    severity: high
+    pattern: 'ptrace\s*\(\s*PTRACE_TRACEME|TracerPid|IsDebuggerPresent|CheckRemoteDebuggerPresent'
+    desc: "Tự hủy khi bị soi."
+
+  - id: V04
+    name: "Xóa dấu vết shell"
+    category: evasion
+    severity: medium
+    pattern: 'unset\s+HISTFILE|history\s+-c|\.bash_history'
+    desc: "Che hoạt động."
+
+  - id: V07
+    name: "Beacon check IP ngoài"
+    category: evasion
+    severity: medium
+    pattern: 'curl\s+[^|;\n]*(ifconfig\.me|ipinfo\.io|ip-api\.com|icanhazip|checkip)'
+    desc: "Xác nhận online trước khi đánh."
+
+  - id: V10
+    name: "Check máy ảo/sandbox"
+    category: evasion
+    severity: medium
+    pattern: '(?i)vmtoolsd|VBoxService|virtualbox|qemu-ga|sandboxie|cuckoo|wireshark|x96dbg|procmon'
+    desc: "Phát hiện môi trường phân tích để né hoặc ngủ chờ."
+
+  # ─── MINER ───
+  - id: M01
+    name: "Mining pool / XMRig"
+    category: miner
+    severity: high
+    pattern: 'stratum\+(tcp|ssl)://|xmrig|minerd\b|cpuminer|cryptonight|randomx|nicehash|moneroocean'
+    desc: "Đào coin chiếm CPU/GPU."
+
+  # ─── BINARY-ONLY ───
+  - id: B01
+    name: "Chữ ký obfuscator binary"
+    category: evasion
+    severity: high
+    pattern: 'TUSI-Obfuscator|Obfuscator-LLVM|-mllvm\s+-sub|Hikari'
+    desc: "Binary được làm nhiễu chủ ý — thấy ở sample thực tế (TUSI, Telegram KLEE_TUSI)."
+
+  - id: B02
+    name: "Packed bằng UPX"
+    category: evasion
+    severity: medium
+    pattern: 'UPX!'
+    desc: "Nén để né antivirus."
+
+  - id: B03
+    name: "Chuỗi root toolkit (Magisk/KernelPatch)"
+    category: execution
+    severity: medium
+    pattern: '(?i)kernelpatch|superkey|magiskpolicy|/data/adb/apd'
+    desc: "Công cụ root trong binary."
+
+  - id: B04
+    name: "API injection Windows"
+    category: execution
+    severity: high
+    pattern: 'CreateRemoteThread|WriteProcessMemory|VirtualAllocEx|NtUnmapViewOfSection|SetWindowsHookEx\s*\(\s*WH_KEYBOARD'
+    desc: "Tiêm code vào tiến trình khác."
+
+  - id: B05
+    name: "Truy cập bộ nhớ tiến trình khác (Linux)"
+    category: execution
+    severity: high
+    pattern: '\bptrace\b|process_vm_readv|process_vm_writev'
+    desc: "Hijack/debug tiến trình."
+
+  # ─── ANDROID BANKING / OTP TRỘM ───
+  - id: K01
+    name: "Abuse Accessibility Service (keylog/overlay)"
+    category: credential
+    severity: high
+    pattern: 'BIND_ACCESSIBILITY_SERVICE|AccessibilityNodeInfo|onAccessibilityEvent'
+    desc: "Dùng accessibility đọc màn hình/ghi phím — kỹ thuật trộm OTP app ngân hàng."
+
+  - id: K02
+    name: "Đọc OTP từ notification"
+    category: credential
+    severity: high
+    pattern: 'NotificationListenerService|onNotificationPosted'
+    desc: "Nghe notification đánh cắp mã OTP."
+
+  - id: K03
+    name: "Overlay đè app / chụp màn hình"
+    category: credential
+    severity: high
+    pattern: 'SYSTEM_ALERT_WINDOW|TYPE_APPLICATION_OVERLAY|createScreenCaptureIntent|MediaProjection'
+    desc: "Vẽ overlay đè app ngân hàng (phishing) hoặc thu hình màn hình."
+
+  - id: K04
+    name: "Chặn/chuyển tiếp SMS"
+    category: credential
+    severity: high
+    pattern: 'sendTextMessage|divideMessage|RECEIVE_SMS|Telephony\.Sms'
+    desc: "Đọc/gửi SMS — trộm OTP."
+
+  - id: K05
+    name: "Liệt kê app ngân hàng VN"
+    category: recon
+    severity: high
+    pattern: '(?i)vietcombank|vpbank|techcombank|mbbank|vietinbank|sacombank|agribank|tpbank'
+    desc: "Nhắc tên ngân hàng — nhắm trộm tài khoản (Vietcombank, VPBank, Techcombank...)."
+
+  - id: K06
+    name: "Hook clipboard"
+    category: credential
+    severity: medium
+    pattern: 'ClipboardManager|getPrimaryClip|setPrimaryClip'
+    desc: "Đọc/ghi clipboard — trộm OTP, hijack địa chỉ ví."
+
+  - id: K07
+    name: "Đọc danh bạ"
+    category: recon
+    severity: medium
+    pattern: 'ContactsContract|READ_CONTACTS'
+    desc: "Thu thập danh bạ để lây lan/lừa đảo."
+
+  - id: K08
+    name: "Fingerprint thiết bị (IMEI/IMSI)"
+    category: recon
+    severity: medium
+    pattern: 'getDeviceId|getImei\b|getSubscriberId|getSimSerialNumber'
+    desc: "Định danh thiết bị nạn nhân."
+
+  - id: K09
+    name: "Tải code động (DexClassLoader)"
+    category: execution
+    severity: high
+    pattern: 'DexClassLoader|InMemoryDexClassLoader|PathClassLoader'
+    desc: "Nạp payload từ runtime né antivirus."
+
+  - id: K10
+    name: "Đặt chuyển hướng cuộc gọi"
+    category: execution
+    severity: high
+    pattern: '\*\*21\*|\*\*004\*|002\*\d+#'
+    desc: "Mã USSD forward cuộc gọi tới số của attacker — mẹo lừa đảo."
+
+  - id: K11
+    name: "Device Admin (chặn gỡ app)"
+    category: persistence
+    severity: high
+    pattern: 'DeviceAdminReceiver|BIND_DEVICE_ADMIN'
+    desc: "Khoá thiết bị/chặn gỡ — kèm khả năng lock màn hình từ xa."
+
+  - id: K12
+    name: "Boot receiver (Android)"
+    category: persistence
+    severity: medium
+    pattern: 'android\.intent\.action\.BOOT_COMPLETED'
+    desc: "Chạy lại khi máy khởi động."
+
+  # ─── WEBSHELL ───
+  - id: W01
+    name: "Webshell PHP"
+    category: execution
+    severity: critical
+    pattern: 'eval\s*\(\s*\$_(POST|REQUEST|GET)\[?|assert\s*\(\s*\$_(POST|REQUEST)|system\s*\(\s*\$_(GET|POST)'
+    desc: "Chạy lệnh hệ điều hành từ tham số HTTP."
+
+  - id: W02
+    name: "Chữ ký webshell công khai"
+    category: execution
+    severity: high
+    pattern: '(?i)c99shell|r57shell|WSO-?2\.|FilesMan'
+    desc: "Webshell nổi tiếng (c99/r57/WSO)."
+
+  # ─── INFO ───
+  - id: N01
+    name: "Dùng công cụ mạng"
+    category: info
+    severity: low
+    pattern: '\b(curl|wget|netcat)\b'
+    desc: "File có khả năng truy cập mạng."
+
+  - id: N02
+    name: "Cấp quyền thực thi"
+    category: info
+    severity: low
+    pattern: 'chmod\s+\+x'
+    desc: "Chuẩn bị chạy binary/script."

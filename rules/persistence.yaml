@@ -1,0 +1,64 @@
+# Nhóm PERSISTENCE: trụ lại sau khi khởi động
+rules:
+  - id: P01
+    name: "Cài cron job"
+    category: persistence
+    severity: high
+    pattern: 'crontab\s+-|/etc/cron\.|/var/spool/cron|/etc/crontab'
+    desc: "Chạy lại mã định kỳ."
+
+  - id: P02
+    name: "Cài service/init (systemd, rc.local)"
+    category: persistence
+    severity: high
+    pattern: 'systemctl\s+enable|/etc/systemd/system/[^\n]*\.service|/etc/rc\.local|/etc/init\.d/|update-rc\.d|chkconfig\s+--add'
+    desc: "Đăng ký khởi động cùng hệ thống."
+
+  - id: P03
+    name: "Registry Run key (Windows)"
+    category: persistence
+    severity: high
+    pattern: '(?i)reg\s+add[^\n]*\\Run|CurrentVersion\\Run'
+    desc: "Tự chạy khi user đăng nhập."
+
+  - id: P04
+    name: "schtasks tạo task"
+    category: persistence
+    severity: high
+    pattern: 'schtasks\s+/create'
+    desc: "Lịch task Windows."
+
+  - id: P05
+    name: "Ghi vào shell profile"
+    category: persistence
+    severity: high
+    pattern: '(>>|>|tee\s+-a)\s*[^;\n]*\.(bashrc|profile|zshrc|bash_profile)|/etc/profile\.d/'
+    desc: "Chèn lệnh vào file khởi động shell."
+
+  - id: P06
+    name: "Chèn SSH authorized_keys"
+    category: persistence
+    severity: high
+    pattern: 'authorized_keys'
+    desc: "Cấp SSH cho attacker bằng key."
+
+  - id: P07
+    name: "Persistence Magisk/KernelSU/APatch (Android)"
+    category: persistence
+    severity: high
+    pattern: '/data/adb/modules|/data/adb/service\.d'
+    desc: "Cài module root tự chạy khi boot — thấy ở sample thực tế."
+
+  - id: P08
+    name: "macOS LaunchAgents"
+    category: persistence
+    severity: high
+    pattern: 'LaunchAgents|launchctl\s+load'
+    desc: "Tự chạy trên macOS."
+
+  - id: P09
+    name: "Ghi đè /etc/passwd"
+    category: persistence
+    severity: medium
+    pattern: '/etc/passwd[^\n]*(>>|>|tee)'
+    desc: "Thêm account trái phép."

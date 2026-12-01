@@ -1,0 +1,114 @@
+# Nhóm DESTRUCTIVE: phá hoại dữ liệu / thiết bị
+# severity: critical | high | medium | low
+rules:
+  - id: D01
+    name: "rm -rf đè lên /, ~, .. hoặc *"
+    category: destructive
+    severity: critical
+    pattern: 'rm\s+(-\S+\s+)*-[a-zA-Z]*[rRf][a-zA-Z]*\s+(/(\\s|$)|~(\\s|$)|\.\.(\\s|$)|\*|/\*(\\s|$)|\$HOME(\\s|$))'
+    desc: "Xóa đệ quy thư mục gốc/home — mất dữ liệu toàn bộ."
+
+  - id: D02
+    name: "Định dạng filesystem (mkfs)"
+    category: destructive
+    severity: critical
+    pattern: 'mkfs(\.[a-z0-9]+)?\s'
+    desc: "Tạo lại filesystem = xóa sạch phân vùng."
+
+  - id: D03
+    name: "dd ghi trực tiếp thiết bị lưu trữ"
+    category: destructive
+    severity: critical
+    pattern: 'dd\s+[^|;&\n]*\bof=/dev/(sd|hd|nvme|mmcblk|block/|disk/|mapper/)'
+    desc: "Ghi raw vào đĩa/phân vùng — phá hủy dữ liệu ở mức block."
+
+  - id: D04
+    name: "Ghi đè thiết bị block bằng redirect"
+    category: destructive
+    severity: critical
+    pattern: '>\s*/dev/(sd[a-z]|hd[a-z]|nvme[0-9]|mmcblk[0-9])'
+    desc: "Đổ dữ liệu đè lên thiết bị đĩa."
+
+  - id: D05
+    name: "Xóa dữ liệu cấp block (blkdiscard/wipefs/shred)"
+    category: destructive
+    severity: critical
+    pattern: 'blkdiscard|wipefs\s|shred\s+/dev'
+    desc: "Secure-erase/xóa vĩnh viễn vùng lưu trữ."
+
+  - id: D06
+    name: "Ghi flash NAND/NOR"
+    category: destructive
+    severity: critical
+    pattern: 'flash_erase|nandwrite|flashcp'
+    desc: "Flash thẳng bộ nhớ NAND/NOR — brick thiết bị nhúng."
+
+  - id: D07
+    name: "Flash phân vùng Android theo by-name"
+    category: destructive
+    severity: critical
+    pattern: 'dd\s+[^|;&\n]*of=[^|;&\n]*by-name/(boot|recovery|system|userdata|modem|efs|persist|logo|preloader)'
+    desc: "Ghi đè phân vùng boot/recovery/system — brick Android."
+
+  - id: D08
+    name: "fastboot flash/oem"
+    category: destructive
+    severity: critical
+    pattern: 'fastboot\s+(flash|oem|flashall)'
+    desc: "Flash firmware từ fastboot."
+
+  - id: D09
+    name: "Phá hoại kiểu Windows (del/format/cipher)"
+    category: destructive
+    severity: critical
+    pattern: '(?i)del\s+/[fsq][^\n]*[a-z]:\\|rmdir\s+/s\s+/q|cipher\s+/w|format\s+[a-z]:\s'
+    desc: "Xóa/format ổ đĩa Windows."
+
+  - id: D11
+    name: "Fork bomb"
+    category: destructive
+    severity: critical
+    pattern: '\:\(\)\{\s*:\|:&\s*\};:'
+    desc: "Sinh tiến trình vô hạn làm treo máy."
+
+  - id: D14
+    name: "Ghi bộ nhớ kernel (/dev/mem)"
+    category: destructive
+    severity: critical
+    pattern: '>\s*/dev/(mem|kmem)'
+    desc: "Ghi thẳng RAM kernel — rootkit/panic."
+
+  - id: D12
+    name: "Tắt máy/khởi động lại ép"
+    category: destructive
+    severity: medium
+    pattern: 'shutdown\s+(-h|-r|/r|/s|now)|reboot\s+-f|init\s+[06]\b|halt\s+-f'
+    desc: "Ngắt hoạt động hệ thống."
+
+  - id: D16
+    name: "chmod 777 lên /"
+    category: destructive
+    severity: medium
+    pattern: 'chmod\s+(-R\s+)?777\s+/'
+    desc: "Mở quyền ghi toàn hệ thống."
+
+  - id: D20
+    name: "Xóa shadow copy (ransomware)"
+    category: destructive
+    severity: critical
+    pattern: '(?i)vssadmin\s+delete\s+shadows|wbadmin\s+delete\s+catalog|bcdedit[^\n]*recoveryenabled\s+no|wmic\s+shadowcopy\s+delete'
+    desc: "Xóa backup trước khi mã hóa — dấu hiệu ransomware kinh điển."
+
+  - id: D21
+    name: "Chỉ dấu tống tiền"
+    category: destructive
+    severity: high
+    pattern: '(?i)\.(locked|encrypted|crypt)\b|README_FOR_DECRYPT|HOW_TO_DECRYPT|RESTORE_FILES'
+    desc: "Tên file/tệp hướng dẫn đòi tiền chuộc."
+
+  - id: D22
+    name: "Xóa log sự kiện Windows"
+    category: evasion
+    severity: medium
+    pattern: 'wevtutil\s+cl|Clear-EventLog'
+    desc: "Xóa dấu vết hoạt động."
