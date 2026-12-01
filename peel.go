@@ -149,7 +149,7 @@ func (p *Peeler) tryHeadFormats(label string, data []byte, depth int) bool {
 		}
 	}
 
-	// 7z: decode bằng bodgit/sevenzip (pure Go)
+	// 7z
 	if bytes.HasPrefix(data, []byte{0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C}) {
 		if p.explode7z(label, data, depth+1) {
 			return true
@@ -158,9 +158,9 @@ func (p *Peeler) tryHeadFormats(label string, data []byte, depth int) bool {
 		return true
 	}
 
-	// xz: decode bằng mholt/archiver (pure Go via ulikunitz/xz)
+	// xz
 	if bytes.HasPrefix(data, []byte{0xFD, '7', 'z', 'X', 'Z', 0x00}) {
-		if out := p.decompressXZ(label, data); len(out) > 16 {
+		if out := p.decompressXZ(data); len(out) > 16 {
 			p.log("↑ %s: xz → %d byte", label, len(out))
 			p.saveArtifact("xz", label, out, depth+1)
 			p.Process(label+" (xz)", out, depth+1)
@@ -170,7 +170,7 @@ func (p *Peeler) tryHeadFormats(label string, data []byte, depth int) bool {
 		return true
 	}
 
-	// rar: decode bằng mholt/archiver (naldor/go-rar)
+	// rar
 	if bytes.HasPrefix(data, []byte("Rar!\x1a\x07")) {
 		if p.explodeRar(label, data, depth+1) {
 			return true
@@ -181,7 +181,6 @@ func (p *Peeler) tryHeadFormats(label string, data []byte, depth int) bool {
 	return false
 }
 
-// explode7z: giải nén 7z thuần Go bằng bodgit/sevenzip.
 func (p *Peeler) explode7z(label string, data []byte, depth int) bool {
 	r, err := sevenzip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
@@ -216,12 +215,9 @@ func (p *Peeler) explode7z(label string, data []byte, depth int) bool {
 	return any
 }
 
-// decompressXZ: giải nén XZ bằng mholt/archiver (ulikunitz/xz bên dưới).
-func (p *Peeler) decompressXZ(label string, data []byte) []byte {
-	xz := archiver.NewXz()
-	src := bytes.NewReader(data)
+func (p *Peeler) decompressXZ(data []byte) []byte {
 	var dst bytes.Buffer
-	if err := xz.Decompress(src, &dst); err != nil {
+	if err := archiver.NewXz().Decompress(bytes.NewReader(data), &dst); err != nil {
 		return nil
 	}
 	out := dst.Bytes()
@@ -231,10 +227,8 @@ func (p *Peeler) decompressXZ(label string, data []byte) []byte {
 	return out
 }
 
-// explodeRar: giải nén RAR bằng mholt/archiver (naldor/go-rar).
 func (p *Peeler) explodeRar(label string, data []byte, depth int) bool {
-	// archiver RAR cần file trên đĩa (thư viện đọc từ path).
-	// Ghi tạm vào layers/ rồi đọc lại.
+	// archiver.Rar.Walk đọc từ path trên đĩa nên phải ghi tạm
 	tmp := filepath.Join(p.Out, "layers", fmt.Sprintf("tmp-rar-%d.rar", p.Counter))
 	if err := os.WriteFile(tmp, data, 0o600); err != nil {
 		return false
@@ -459,7 +453,7 @@ func (p *Peeler) scanEmbedded(label string, data []byte, depth int) {
 					}
 				case "xz":
 					p.log("↑ xz nhúng @0x%x — thử giải nén", off)
-					if out := p.decompressXZ(label, sub); len(out) > 16 {
+					if out := p.decompressXZ(sub); len(out) > 16 {
 						p.saveArtifact("xz", fmt.Sprintf("%s @0x%x", label, off), out, depth+1)
 						p.Process(fmt.Sprintf("%s (xz @0x%x)", label, off), out, depth+1)
 					} else {

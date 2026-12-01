@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-const version = "peel 0.2.0"
+const version = "peel 0.1.1"
 
 func main() {
 	if len(os.Args) >= 2 {
@@ -39,7 +39,6 @@ func main() {
 			return
 		}
 	}
-	// mặc định: peel <file> = check
 	runCheck(os.Args[1:])
 }
 
@@ -66,7 +65,6 @@ Cam kết: phân tích TĨNH — không chạy sample, không gọi mạng.
 Kết quả: <outdir>/<tên>-<hash>/report.md + report.json + layers/`)
 }
 
-// runListRules: lệnh phụ "peel rules" — hiển thị tất cả rule đang tải.
 func runListRules(args []string) {
 	fs := flag.NewFlagSet("rules", flag.ExitOnError)
 	var rulesDirs multiFlag
@@ -103,7 +101,6 @@ func runCheck(args []string) {
 		os.Exit(2)
 	}
 
-	// Khởi tạo rule engine (YAML embed + custom dirs)
 	initRules(rulesDirs)
 
 	target := fs.Arg(0)
@@ -130,21 +127,17 @@ func runCheck(args []string) {
 	}
 
 	if len(files) == 1 {
-		// Một file: chạy tuần tự (không cần overhead goroutine)
-		analyzeOne(files[0], *outRoot, *maxDepth, maxSize, *quiet)
+		analyzeOne(files[0], *outRoot, *maxDepth, maxSize, *quiet, nil)
 		return
 	}
 
-	// Nhiều file: quét SONG SONG với worker pool
-	numWorkers := *workers
-	if numWorkers < 1 {
-		numWorkers = 1
+	n := *workers
+	if n < 1 {
+		n = 1
 	}
-	if numWorkers > len(files) {
-		numWorkers = len(files)
+	if n > len(files) {
+		n = len(files)
 	}
-
-	fmt.Printf("🔍 Quét %d file với %d worker song song...\n\n", len(files), numWorkers)
 
 	jobs := make(chan string, len(files))
 	for _, f := range files {
@@ -153,28 +146,22 @@ func runCheck(args []string) {
 	close(jobs)
 
 	var wg sync.WaitGroup
-	// mutex để tránh interleave output giữa các goroutine
-	var printMu sync.Mutex
-
-	for i := 0; i < numWorkers; i++ {
+	var mu sync.Mutex
+	for i := 0; i < n; i++ {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for f := range jobs {
-				analyzeOneParallel(f, *outRoot, *maxDepth, maxSize, *quiet, &printMu)
+				analyzeOne(f, *outRoot, *maxDepth, maxSize, *quiet, &mu)
 			}
 		}()
 	}
 	wg.Wait()
 }
 
-const maxSampleRead = 64 << 20 // đọc sample vào RAM tối đa 64MB
+const maxSampleRead = 64 << 20
 
-func analyzeOne(path, outRoot string, maxDepth int, maxSize int64, quiet bool) {
-	analyzeOneParallel(path, outRoot, maxDepth, maxSize, quiet, nil)
-}
-
-func analyzeOneParallel(path, outRoot string, maxDepth int, maxSize int64, quiet bool, mu *sync.Mutex) {
+func analyzeOne(path, outRoot string, maxDepth int, maxSize int64, quiet bool, mu *sync.Mutex) {
 	st, err := os.Stat(path)
 	if err != nil {
 		return
@@ -248,7 +235,7 @@ func analyzeOneParallel(path, outRoot string, maxDepth int, maxSize int64, quiet
 		return
 	}
 
-	// In kết quả (có mutex để không bị interleave khi parallel)
+	// In kết quả (có mutex để tránh trộn log khi chạy song song)
 	badge := verdictBadge[res.Verdict]
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "━━━ %s (%.1f KB, %s…) ━━━\n", base, float64(st.Size())/1024, sum8)
@@ -267,7 +254,6 @@ func analyzeOneParallel(path, outRoot string, maxDepth int, maxSize int64, quiet
 	}
 }
 
-// multiFlag: flag có thể dùng nhiều lần (-rules-dir a -rules-dir b)
 type multiFlag []string
 
 func (m *multiFlag) String() string { return strings.Join(*m, ", ") }

@@ -29,7 +29,7 @@ Kết quả trên là **sample malware thật** đã được phân tích tay tr
 
 ## Mục lục
 
-- [Tính năng mới (v0.2.0)](#tính-năng-mới-v020)
+- [Cập nhật v0.1.1](#cập-nhật-v011)
 - [Triết lý thiết kế](#1-triết-lý-thiết-kế)
 - [Kiến trúc](#2-kiến-trúc)
 - [Cấu trúc thư mục](#3-cấu-trúc-thư-mục)
@@ -42,32 +42,30 @@ Kết quả trên là **sample malware thật** đã được phân tích tay tr
 
 ---
 
-## Tính năng mới (v0.2.0)
+## Cập nhật v0.1.1
 
-### 🗜️ Giải nén 7z / xz / RAR thực sự
-
-Trước đây 7z, xz, RAR chỉ được nhận diện magic và ghi chú "xem tay". Từ v0.2.0:
+### Giải nén 7z / xz / RAR
 
 | Format | Thư viện Go | Trạng thái |
 |---|---|---|
-| **7z** | `bodgit/sevenzip` (pure Go) | ✅ Giải nén + phân tích đệ quy từng entry |
-| **xz** | `mholt/archiver` → `ulikunitz/xz` | ✅ Giải nén + phân tích nội dung |
-| **RAR** | `mholt/archiver` → `nwaples/rardecode` | ✅ Giải nén + phân tích đệ quy từng entry |
+| **7z** | `bodgit/sevenzip` | Giải nén + phân tích đệ quy từng entry |
+| **xz** | `mholt/archiver` (`ulikunitz/xz`) | Giải nén + phân tích nội dung |
+| **RAR** | `mholt/archiver` (`nwaples/rardecode`) | Giải nén + phân tích đệ quy từng entry |
 
-Fallback graceful: nếu giải nén thất bại (file hỏng, mật khẩu...) vẫn cắt artifact ra để xem tay và ghi chú rõ trong report.
+Nếu giải nén thất bại (file hỏng, đặt mật khẩu...) peel vẫn cắt artifact ra để xem tay và ghi chú trong report.
 
-### ⚡ Quét song song khi check thư mục
+### Quét song song thư mục
 
 ```bash
 peel check ./downloads -workers 8   # 8 goroutine song song
 peel check ./downloads              # mặc định = số CPU logic
 ```
 
-Khi quét thư mục nhiều file, peel tạo worker pool goroutine với semaphore, output được serialize qua mutex để không bị interleave. File đơn lẻ vẫn chạy tuần tự (không overhead).
+Khi check thư mục nhiều file, peel dùng worker pool goroutine và đồng bộ output qua mutex. File đơn vẫn chạy tuần tự.
 
-### 📝 Rule engine từ file YAML — không cần build lại
+### Rule YAML — không cần build lại
 
-82 rule mặc định đã được chuyển sang `rules/*.yaml` và **embed vào binary** (không cần deploy thêm file). Bạn có thể thêm rule mà không cần biết Go:
+82 rule mặc định được tách ra `rules/*.yaml` và embed vào binary. Có thể thêm hoặc ghi đè rule bằng YAML mà không cần đụng code Go:
 
 ```yaml
 # ~/.peel/rules/my-company.yaml
@@ -77,17 +75,15 @@ rules:
     category: exfiltration
     severity: high
     pattern: 'my-corp-webhook\.example\.com'
-    desc: "Exfil sang endpoint nội bộ — nghi ngờ insider threat"
+    desc: "Exfil sang endpoint nội bộ"
 ```
 
-Rule custom tự động được load khi khởi động. Rule có cùng ID sẽ **ghi đè** rule mặc định (cho phép customize severity).
+Thứ tự tải rule (sau ghi đè trước theo `id`):
+1. `rules/*.yaml` embed trong binary
+2. `~/.peel/rules/*.yaml`
+3. `-rules-dir /path` (truyền nhiều lần được)
 
-**Các vị trí tải rule (theo thứ tự ưu tiên):**
-1. `rules/*.yaml` embed trong binary (mặc định)
-2. `~/.peel/rules/*.yaml` (user global custom)
-3. `-rules-dir /path/*.yaml` (flag CLI, có thể dùng nhiều lần)
-
-**Lệnh xem tất cả rule đang tải:**
+Xem danh sách rule đang dùng:
 ```bash
 peel rules
 peel rules -rules-dir ./my-rules/
@@ -110,10 +106,7 @@ peel rules -rules-dir ./my-rules/
   sample ──► main ──►│ Process(label, data, depth)  [in-memory]       │
                     │                                                │
                     │  1. tryHeadFormats                             │
-                    │     gzip / bzip2 / zip / tar                   │
-                    │     7z (bodgit/sevenzip) ◄ MỚI                 │
-                    │     xz (mholt/archiver)  ◄ MỚI                 │
-                    │     rar (mholt/archiver)  ◄ MỚI                │
+                    │     gzip / bzip2 / zip / tar / 7z / xz / rar   │
                     │        └─ decode → Process(depth+1)            │
                     │                                                │
                     │  2. looksText?                                 │
@@ -139,7 +132,7 @@ peel rules -rules-dir ./my-rules/
                           └─► Finalize (score + verdict)
                                 └─► report.md + report.json + layers/
 
-Quét thư mục (MỚI v0.2.0):
+Quét thư mục:
   files[] ──► job channel ──► [worker goroutine] × N ──► analyzeOne
                                                     └─► output mutex (serialize print)
 ```
@@ -153,26 +146,24 @@ Ba biện pháp chống "quét nổ" (đã va phải thật với sample 20MB):
 
 ```
 peel/
-├── main.go           # CLI: peel check/rules — parallel scan, multiFlag -rules-dir
+├── main.go           # CLI: peel check/rules, parallel scan, flags
 ├── types.go          # Result/Finding/Layer, gộp finding, chấm điểm + verdict
-├── rules.go          # Khởi tạo rule engine từ YAML (initRules)
-├── rules_loader.go   # YAML loader: embed FS + custom dirs (~/.peel/rules/) ◄ MỚI
-├── peel.go           # UNWRAPPER: gzexe, gzip/bzip2/zip/tar,
-│                     #   7z(bodgit/sevenzip), xz/rar(mholt/archiver) ◄ MỚI
+├── rules.go          # Khởi tạo rule engine (initRules)
+├── rules_loader.go   # YAML loader (embed FS + ~/.peel/rules/ + -rules-dir)
+├── peel.go           # Unwrapper: gzexe, gzip/bzip2/zip/tar/7z/xz/rar,
 │                     #   marker, base64/octal/hex/PS-enc, ELF/PE nhúng
-│                     #   chống nổ (dedupe + validate + caps)
-├── analyzer.go       # scanRulesText/Strings, decode layers, strings extract,
-│                     #   entropy (Shannon/block), ELF/PE metadata
+├── analyzer.go       # scanRulesText/Strings, decode layers, strings, entropy, ELF/PE
 ├── report.go         # renderMarkdown + JSON writer
+├── peel_test.go      # Unit tests
 ├── go.mod
 ├── go.sum
-└── rules/            # Rule YAML embed vào binary (82 rule mặc định) ◄ MỚI
-    ├── destructive.yaml   # D01-D22: rm -rf, mkfs, dd, ransomware...
-    ├── persistence.yaml   # P01-P09: cron, systemd, Registry Run, Magisk...
-    ├── exfiltration.yaml  # E01-E10: Discord/WeCom/Telegram webhook, upload...
-    ├── execution.yaml     # X01-X12: reverse shell, LOLBins, PowerShell enc...
-    ├── credential.yaml    # C01-C10: shadow, SSH key, browser cookie, mimikatz...
-    └── other.yaml         # R,V,M,B,K,W,N: recon, evasion, miner, Android, webshell...
+└── rules/            # 82 rule mặc định (embed vào binary)
+    ├── destructive.yaml
+    ├── persistence.yaml
+    ├── exfiltration.yaml
+    ├── execution.yaml
+    ├── credential.yaml
+    └── other.yaml
 ```
 
 **Thêm rule mới (không cần build lại):**
@@ -232,9 +223,9 @@ Câu lệnh không thực thi sample, không cần root/admin. Chạy trên file
 | `gzexe` (script tự giải nén: `skip=46` + gzip) | tìm stub → gunzip từ đúng byte offset |
 | gzip / bzip2 | giải nén stdlib |
 | zip / tar | giải nén stdlib, zip chống zip-slip |
-| **7z** ◄ v0.2.0 | `bodgit/sevenzip` pure Go — giải nén + phân tích đệ quy từng entry |
-| **xz** ◄ v0.2.0 | `mholt/archiver` → `ulikunitz/xz` — giải nén + phân tích nội dung |
-| **RAR** ◄ v0.2.0 | `mholt/archiver` → `nwaples/rardecode` — giải nén + phân tích đệ quy |
+| **7z** | `bodgit/sevenzip` — giải nén + phân tích đệ quy từng entry |
+| **xz** | `mholt/archiver` (`ulikunitz/xz`) — giải nén + phân tích nội dung |
+| **RAR** | `mholt/archiver` (`nwaples/rardecode`) — giải nén + phân tích đệ quy từng entry |
 | `__ARCHIVE_BELOW__` marker | cắt phần sau marker → xử lý tiếp |
 | base64 blob (≥120 ký tự, wrap `\n` OK) | decode → validate (magic/text) → quét → đệ quy |
 | chuỗi octal `\0150\0164...` (printf `%b`) | decode từng run → quét — bắt được URL webhook giấu |
